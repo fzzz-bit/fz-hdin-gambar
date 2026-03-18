@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fizzhh HD Up-Scaler</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #080b12; --surface: rgba(255,255,255,0.04); --border: rgba(0,230,210,0.18);
+      --neon: #00e6d2; --neon2: #5b8dff; --text: #e8f0ff; --muted: #6b7a99;
+      --danger: #ff5572; --success: #00e6a0; --radius: 16px;
+    }
+    body {
+      font-family: 'Syne', sans-serif; background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 32px 16px; overflow-x: hidden;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background: radial-gradient(ellipse 60% 40% at 20% 10%, rgba(0,230,210,0.10) 0%, transparent 70%),
+                  radial-gradient(ellipse 50% 40% at 80% 90%, rgba(91,141,255,0.10) 0%, transparent 70%);
+    }
+    body::after {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image: linear-gradient(rgba(0,230,210,0.03) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(0,230,210,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .card {
+      position: relative; z-index: 1; width: 100%; max-width: 540px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); padding: 40px 36px 44px;
+      box-shadow: 0 0 0 1px rgba(0,230,210,0.06), 0 24px 64px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+      animation: fadeUp 0.6s cubic-bezier(0.22,1,0.36,1) both;
+    }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(28px); } to { opacity:1; transform:translateY(0); } }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; font-family: 'Space Mono', monospace;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--neon); background: rgba(0,230,210,0.08); border: 1px solid rgba(0,230,210,0.2);
+      border-radius: 99px; padding: 4px 12px; margin-bottom: 20px;
+    }
+    .badge::before {
+      content: ''; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--neon); box-shadow: 0 0 8px var(--neon); animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+    h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 6px; }
+    h1 span { color: var(--neon); }
+    .subtitle { font-size: 14px; color: var(--muted); margin-bottom: 32px; }
+    .divider { height: 1px; background: linear-gradient(90deg, transparent, var(--border), transparent); margin-bottom: 24px; }
+    .upload-label {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; width: 100%; min-height: 140px; border: 1.5px dashed rgba(0,230,210,0.25);
+      border-radius: 12px; background: rgba(0,230,210,0.03); cursor: pointer;
+      transition: all 0.25s ease; padding: 24px; margin-bottom: 16px; text-align: center;
+    }
+    .upload-label:hover { border-color: var(--neon); background: rgba(0,230,210,0.07); }
+    .upload-label.has-file { border-color: var(--neon); background: rgba(0,230,210,0.06); }
+    .upload-icon {
+      width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+      border-radius: 10px; background: rgba(0,230,210,0.1); border: 1px solid rgba(0,230,210,0.2); font-size: 20px;
+    }
+    .upload-label strong { font-size: 14px; font-weight: 700; color: var(--text); }
+    .upload-label small { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; }
+    #fileInput { display: none; }
+    .warn-box {
+      background: rgba(255,200,0,0.06); border: 1px solid rgba(255,200,0,0.25);
+      border-radius: 8px; padding: 10px 14px; font-size: 11px; font-family: 'Space Mono', monospace;
+      color: #ffc800; margin-bottom: 16px; display: none;
+    }
+    /* Scale buttons */
+    .scale-row { display: flex; gap: 8px; margin-bottom: 20px; }
+    .scale-btn {
+      flex: 1; padding: 10px; font-family: 'Space Mono', monospace; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+      color: var(--muted); cursor: pointer; transition: all 0.2s;
+    }
+    .scale-btn.active { border-color: var(--neon); color: var(--neon); background: rgba(0,230,210,0.08); }
+    .scale-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* Enhancement Panel */
+    .enhance-panel {
+      border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; margin-bottom: 20px;
+    }
+    .enhance-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; cursor: pointer; user-select: none;
+      background: rgba(255,255,255,0.02); transition: background 0.2s;
+    }
+    .enhance-header:hover { background: rgba(255,255,255,0.05); }
+    .enhance-header-left { display: flex; align-items: center; gap: 10px; }
+    .enhance-title { font-size: 13px; font-weight: 700; color: var(--text); }
+    .enhance-subtitle { font-size: 11px; color: var(--muted); font-family: 'Space Mono', monospace; margin-top: 2px; }
+    .enhance-chevron { color: var(--muted); font-size: 12px; transition: transform 0.25s; }
+    .enhance-chevron.open { transform: rotate(180deg); }
+    .enhance-body {
+      padding: 0 16px; max-height: 0; overflow: hidden;
+      transition: max-height 0.35s ease, padding 0.25s ease;
+    }
+    .enhance-body.open { max-height: 600px; padding: 4px 16px 18px; }
+
+    /* Section labels */
+    .section-label {
+      font-size: 10px; font-family: 'Space Mono', monospace; font-weight: 700;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--neon);
+      margin: 14px 0 10px; display: flex; align-items: center; gap: 8px;
+    }
+    .section-label::after {
+      content: ''; flex: 1; height: 1px; background: rgba(0,230,210,0.12);
+    }
+
+    /* Toggle switch */
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .toggle-label { font-size: 13px; color: var(--text); }
+    .toggle { position: relative; width: 40px; height: 22px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0; background: rgba(255,255,255,0.1);
+      border-radius: 99px; cursor: pointer; transition: background 0.2s;
+      border: 1px solid var(--border);
+    }
+    .toggle input:checked + .toggle-track { background: rgba(0,230,210,0.3); border-color: var(--neon); }
+    .toggle-track::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: var(--muted); transition: all 0.2s;
+    }
+    .toggle input:checked + .toggle-track::after { left: 20px; background: var(--neon); }
+
+    /* Sliders */
+    .slider-row { margin-bottom: 14px; }
+    .slider-top { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .slider-name { font-size: 12px; color: var(--text); }
+    .slider-val {
+      font-size: 11px; font-family: 'Space Mono', monospace; color: var(--neon);
+      min-width: 32px; text-align: right;
+    }
+    input[type=range] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      background: rgba(255,255,255,0.1); border-radius: 99px; outline: none; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--neon); box-shadow: 0 0 6px rgba(0,230,210,0.5); cursor: pointer;
+    }
+    input[type=range]:disabled { opacity: 0.3; cursor: not-allowed; }
+    input[type=range]:disabled::-webkit-slider-thumb { cursor: not-allowed; }
+
+    .reset-btn {
+      font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700;
+      color: var(--muted); background: none; border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 10px; cursor: pointer; transition: all 0.2s;
+      letter-spacing: 0.05em;
+    }
+    .reset-btn:hover { color: var(--neon); border-color: var(--neon); }
+
+    /* Buttons */
+    .btn-row { display: flex; gap: 8px; }
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 14px 24px; font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700;
+      letter-spacing: 0.04em; border: none; border-radius: 10px; cursor: pointer;
+      transition: all 0.2s ease; position: relative; overflow: hidden;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #processBtn { flex: 1; }
+    .btn-primary { background: linear-gradient(135deg, #00e6d2 0%, #5b8dff 100%); color: #080b12; }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 32px rgba(0,230,210,0.3); }
+    .btn-cancel { background: rgba(255,85,114,0.1); color: var(--danger); border: 1px solid rgba(255,85,114,0.3); display: none; padding: 14px 18px; }
+    .btn-cancel:hover { background: rgba(255,85,114,0.2); }
+    .btn-secondary { width: 100%; background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid var(--border); margin-top: 12px; }
+    .btn-secondary:hover { background: rgba(255,255,255,0.09); }
+
+    /* Loading */
+    #loading {
+      display: none; flex-direction: column; align-items: center; gap: 12px;
+      margin-top: 24px; padding: 20px 16px;
+      background: rgba(0,230,210,0.05); border: 1px solid rgba(0,230,210,0.15);
+      border-radius: 10px; font-family: 'Space Mono', monospace; font-size: 12px; color: var(--neon); text-align: center;
+    }
+    .spinner { width: 28px; height: 28px; border: 3px solid rgba(0,230,210,0.2); border-top-color: var(--neon); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .prog-wrap { width: 100%; height: 4px; background: rgba(0,230,210,0.1); border-radius: 99px; overflow: hidden; }
+    .prog-bar { height: 100%; background: linear-gradient(90deg, var(--neon), var(--neon2)); border-radius: 99px; width: 0%; transition: width 0.4s ease; }
+
+    /* Result */
+    #result { margin-top: 24px; }
+    .result-box { background: rgba(0,230,160,0.04); border: 1px solid rgba(0,230,160,0.2); border-radius: 12px; padding: 20px; text-align: center; }
+    .result-tag {
+      display: inline-flex; align-items: center; gap: 6px; font-family: 'Space Mono', monospace;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--success); margin-bottom: 14px;
+    }
+    .result-tag::before { content: '✓'; width: 18px; height: 18px; background: rgba(0,230,160,0.15); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+    #result img { width: 100%; border-radius: 10px; border: 1px solid rgba(0,230,210,0.15); margin-bottom: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.5); }
+    .error-box { background: rgba(255,85,114,0.06); border: 1px solid rgba(255,85,114,0.2); border-radius: 10px; padding: 16px; font-size: 13px; color: var(--danger); font-family: 'Space Mono', monospace; }
+    .info-tag { font-size: 11px; color: var(--muted); font-family: 'Space Mono', monospace; margin-bottom: 12px; }
+    .footer { margin-top: 28px; text-align: center; font-size: 11px; font-family: 'Space Mono', monospace; color: var(--muted); }
+    .footer span { color: var(--neon); }
+
+    /* Server Monitor */
+    .server-monitor {
+      display: none; margin-top: 16px; padding: 12px 16px;
+      border-radius: 10px; font-family: 'Space Mono', monospace; font-size: 11px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.02);
+      transition: all 0.3s;
+    }
+    .server-monitor.visible { display: flex; align-items: center; gap: 10px; }
+    .monitor-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .monitor-dot.checking { background: #ffc800; box-shadow: 0 0 8px #ffc800; }
+    .monitor-dot.online   { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .monitor-dot.offline  { background: var(--danger); box-shadow: 0 0 8px var(--danger); animation: none; }
+    .monitor-text { flex: 1; }
+    .monitor-title { font-weight: 700; letter-spacing: 0.05em; }
+    .monitor-title.checking { color: #ffc800; }
+    .monitor-title.online   { color: var(--success); }
+    .monitor-title.offline  { color: var(--danger); }
+    .monitor-sub { color: var(--muted); font-size: 10px; margin-top: 2px; }
+    .monitor-refresh {
+      font-size: 10px; color: var(--muted); background: none; border: 1px solid var(--border);
+      border-radius: 6px; padding: 3px 8px; cursor: pointer; font-family: 'Space Mono', monospace;
+      transition: all 0.2s;
+    }
+    .monitor-refresh:hover { color: var(--neon); border-color: var(--neon); }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="badge" id="mainBadge">AI-Powered · Canvas Engine</div>
+  <h1>Fizzhh <span>HD</span> Up-Scaler</h1>
+  <p class="subtitle">Upload foto JPG / PNG — upscale + enhance, proses di background.</p>
+  <div class="divider"></div>
+
+  <!-- Engine Mode -->
+  <div class="scale-row" style="margin-bottom:20px;">
+    <button class="scale-btn active" id="btnCanvas" onclick="setEngine('canvas',this)">⚡ Canvas</button>
+    <button class="scale-btn" id="btnAI" onclick="setEngine('ai',this)">🤖 Real-ESRGAN AI</button>
+  </div>
+  <div class="warn-box" id="aiWarn" style="display:none;">🤖 Mode AI butuh internet. Proses di server gratis, mungkin antri sebentar.</div>
+
+  <!-- Server Monitor -->
+  <div class="server-monitor" id="serverMonitor">
+    <div class="monitor-dot checking" id="monitorDot"></div>
+    <div class="monitor-text">
+      <div class="monitor-title checking" id="monitorTitle">Mengecek server...</div>
+      <div class="monitor-sub" id="monitorSub">anthienlong/Face-Real-ESRGAN · HuggingFace</div>
+    </div>
+    <button class="monitor-refresh" onclick="checkServerStatus()">↺</button>
+  </div>
+
+  <!-- Upload -->
+  <label class="upload-label" for="fileInput" id="uploadLabel">
+    <div class="upload-icon">🖼️</div>
+    <strong id="uploadText">Klik untuk pilih gambar</strong>
+    <small>JPG, PNG · Semua ukuran didukung</small>
+  </label>
+  <input type="file" id="fileInput" accept="image/*" onchange="onFileChange(this)" />
+  <div class="warn-box" id="warnBox">⚠️ <span id="warnMsg"></span></div>
+
+  <!-- Scale Canvas -->
+  <div class="scale-row" id="canvasScaleRow">
+    <button class="scale-btn active" id="btn2x" onclick="setScale(2,this)">2x HD</button>
+    <button class="scale-btn" id="btn4x" onclick="setScale(4,this)">4x Full HD</button>
+    <button class="scale-btn" id="btn8x" onclick="setScale(8,this)">8x Ultra HD</button>
+  </div>
+
+  <!-- Scale AI -->
+  <div id="aiScaleRow" class="scale-row" style="display:none;">
+    <button class="scale-btn active" id="aiBtn2x" onclick="setAIScale('2x',this)">2x HD</button>
+    <button class="scale-btn" id="aiBtn4x" onclick="setAIScale('4x',this)">4x Full HD</button>
+    <button class="scale-btn" id="aiBtn8x" onclick="setAIScale('8x',this)">8x Ultra HD</button>
+  </div>
+
+  <!-- Enhancement Panel -->
+  <div class="enhance-panel">
+    <div class="enhance-header" onclick="togglePanel()">
+      <div class="enhance-header-left">
+        <div>
+          <div class="enhance-title">✨ Image Enhancement</div>
+          <div class="enhance-subtitle" id="enhanceSummary">Semua off</div>
+        </div>
+      </div>
+      <span class="enhance-chevron" id="chevron">▼</span>
+    </div>
+    <div class="enhance-body" id="enhanceBody">
+
+      <!-- Noise Reduction -->
+      <div class="section-label">🔇 Noise Reduction</div>
+      <div class="toggle-row">
+        <span class="toggle-label">Aktifkan Noise Reduction</span>
+        <label class="toggle">
+          <input type="checkbox" id="noiseToggle" onchange="updateSummary(); toggleSliders()">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Intensitas</span>
+          <span class="slider-val" id="noiseVal">1</span>
+        </div>
+        <input type="range" id="noiseSlider" min="1" max="3" step="1" value="1" disabled
+          oninput="document.getElementById('noiseVal').textContent=this.value">
+      </div>
+
+      <!-- Sharpness / Enhancement -->
+      <div class="section-label">🔆 Image Enhancement</div>
+      <div class="toggle-row">
+        <span class="toggle-label">Aktifkan Sharpen</span>
+        <label class="toggle">
+          <input type="checkbox" id="sharpenToggle" onchange="updateSummary(); toggleSliders()">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="slider-row">
+        <div class="slider-top">
+          <span class="slider-name">Kekuatan Sharpen</span>
+          <span class="slider-val" id="sharpenVal">50%</span>
+        </div>
+        <input type="range" id="sharpenSlider" min="10" max="100" step="5" value="50" disabled
+          oninput="document.getElementById('sharpenVal').textContent=this.value+'%'">
+      </div>
+
+      <!-- Color Correction -->
+      <div class="section-label">🎨 Color Correction</div>
+      <div class="toggle-row">
+        <span class="toggle-label">Aktifkan Color Correction</span>
+        <label class="toggle">
+          <input type="checkbox" id="colorToggle" onchange="updateSummary(); toggleSliders()">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><span class="slider-name">Brightness</span><span class="slider-val" id="brightnessVal">0</span></div>
+        <input type="range" id="brightnessSlider" min="-100" max="100" step="1" value="0" disabled
+          oninput="document.getElementById('brightnessVal').textContent=this.value">
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><span class="slider-name">Contrast</span><span class="slider-val" id="contrastVal">0</span></div>
+        <input type="range" id="contrastSlider" min="-100" max="100" step="1" value="0" disabled
+          oninput="document.getElementById('contrastVal').textContent=this.value">
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><span class="slider-name">Saturation</span><span class="slider-val" id="saturationVal">0</span></div>
+        <input type="range" id="saturationSlider" min="-100" max="100" step="1" value="0" disabled
+          oninput="document.getElementById('saturationVal').textContent=this.value">
+      </div>
+
+      <button class="reset-btn" onclick="resetAll()">↺ Reset Semua</button>
+    </div>
+  </div>
+
+  <!-- Process Button -->
+  <div class="btn-row">
+    <button class="btn btn-primary" id="processBtn" onclick="doProcess()">⚡ PROSES JADI HD</button>
+    <button class="btn btn-cancel" id="cancelBtn" onclick="doCancel()">✕</button>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <span id="loadMsg">Memproses...</span>
+    <div class="prog-wrap"><div class="prog-bar" id="progBar"></div></div>
+  </div>
+
+  <div id="result"></div>
+  <div class="footer">Made with ♥ by <span>©Fizzhh</span></div>
+</div>
+
+<script type="module">
+  import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
+  window.GradioClient = Client;
+</script>
+<script>
+  let scaleFactor   = 2;
+  let activeWorker  = null;
+  let workerBlobURL = null;
+  let lastResultURL = null;
+  const hasOffscreen = typeof OffscreenCanvas !== 'undefined';
+  const MAX_OUTPUT_PX = 200_000_000;
+
+  // Engine mode
+  let engineMode      = 'canvas'; // 'canvas' | 'ai'
+  let aiScale         = '2x';
+  let aiAbortCtrl     = null; // for cancelling AI requests
+
+  function setEngine(mode, btn) {
+    engineMode = mode;
+    document.querySelectorAll('#btnCanvas, #btnAI').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    const scaleRow   = document.getElementById('canvasScaleRow');
+    const aiScaleRow = document.getElementById('aiScaleRow');
+    const aiWarn     = document.getElementById('aiWarn');
+    const badge      = document.getElementById('mainBadge');
+    const enhPanel   = document.querySelector('.enhance-panel');
+
+    if (mode === 'ai') {
+      if (scaleRow) scaleRow.style.display = 'none';
+      aiScaleRow.style.display = 'flex';
+      aiWarn.style.display = 'block';
+      badge.textContent = 'Real-ESRGAN AI · Powered by HuggingFace';
+      enhPanel.style.opacity = '0.4';
+      enhPanel.style.pointerEvents = 'none';
+      document.getElementById('serverMonitor').classList.add('visible');
+      checkServerStatus();
+    } else {
+      if (scaleRow) scaleRow.style.display = 'flex';
+      aiScaleRow.style.display = 'none';
+      aiWarn.style.display = 'none';
+      badge.innerHTML = 'AI-Powered · Canvas Engine';
+      enhPanel.style.opacity = '1';
+      enhPanel.style.pointerEvents = 'auto';
+      document.getElementById('serverMonitor').classList.remove('visible');
+    }
+  }
+
+  function setAIScale(val, btn) {
+    aiScale = val;
+    document.querySelectorAll('#aiBtn2x, #aiBtn4x, #aiBtn8x').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  // Router — pilih canvas atau AI
+  function doProcess() {
+    if (engineMode === 'ai') {
+      doAIUpscale();
+    } else {
+      doUpscale();
+    }
+  }
+
+  // Real-ESRGAN via official Gradio JS Client
+  async function doAIUpscale() {
+    const fileInput = document.getElementById('fileInput');
+    const resultDiv = document.getElementById('result');
+    const loading   = document.getElementById('loading');
+    const btn       = document.getElementById('processBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+
+    if (!fileInput.files.length) return alert("Pilih fotonya dulu dong! 😅");
+    if (lastResultURL) { URL.revokeObjectURL(lastResultURL); lastResultURL = null; }
+
+    btn.disabled = true;
+    cancelBtn.style.display = 'flex';
+    loading.style.display   = 'flex';
+    resultDiv.innerHTML     = '';
+    setProgress(10, 'Konek ke server AI...');
+
+    // Setup abort controller for cancel
+    aiAbortCtrl = new AbortController();
+
+    try {
+      // Tunggu GradioClient tersedia
+      let tries = 0;
+      while (!window.GradioClient && tries < 20) {
+        await new Promise(r => setTimeout(r, 300));
+        tries++;
+      }
+      if (!window.GradioClient) throw new Error('Gradio client gagal load. Coba refresh halaman.');
+
+      setProgress(20, 'Menghubungi Real-ESRGAN server...');
+      const client = await window.GradioClient.connect("anthienlong/Face-Real-ESRGAN");
+
+      setProgress(35, 'Mengupload foto ke AI...');
+      const file = fileInput.files[0];
+
+      setProgress(50, 'AI lagi proses gambar lo...');
+      const result = await client.predict("/predict", {
+        image: file,
+        size: aiScale,
+      });
+
+      setProgress(90, 'Hampir selesai...');
+
+      const outputData = result.data[0];
+      let finalURL;
+
+      if (outputData && outputData.url) {
+        const imgRes  = await fetch(outputData.url);
+        const imgBlob = await imgRes.blob();
+        finalURL = URL.createObjectURL(imgBlob);
+        lastResultURL = finalURL;
+      } else if (outputData && outputData.path) {
+        const imgRes  = await fetch(`https://anthienlong-face-real-esrgan.hf.space/file=${outputData.path}`);
+        const imgBlob = await imgRes.blob();
+        finalURL = URL.createObjectURL(imgBlob);
+        lastResultURL = finalURL;
+      } else {
+        throw new Error('Format output tidak dikenali: ' + JSON.stringify(outputData));
+      }
+
+      setProgress(100, 'Selesai! ✅');
+      loading.style.display   = 'none';
+      btn.disabled            = false;
+      cancelBtn.style.display = 'none';
+      aiAbortCtrl             = null;
+
+      const filename = 'fizzhh_realesrgan_' + aiScale + '.png';
+      resultDiv.innerHTML = `
+        <div class="result-box">
+          <div class="result-tag">Real-ESRGAN ${aiScale} ✨</div>
+          <p style="font-size:11px;color:var(--neon);font-family:'Space Mono',monospace;margin-bottom:10px;">🤖 Diproses oleh AI · anthienlong/Face-Real-ESRGAN</p>
+          <img src="${finalURL}" alt="Hasil HD" />
+          <button class="btn btn-secondary" onclick="downloadResult('${finalURL}','${filename}')">
+            ⬇️ Download HD
+          </button>
+        </div>`;
+
+    } catch (err) {
+      if (err.name === 'AbortError') return; // User cancelled
+      loading.style.display   = 'none';
+      btn.disabled            = false;
+      cancelBtn.style.display = 'none';
+      aiAbortCtrl             = null;
+      resultDiv.innerHTML     = `<div class="error-box">❌ Error: ${err.message}<br><small style="color:var(--muted)">Coba lagi — server gratis kadang butuh waktu warm-up.</small></div>`;
+      console.error(err);
+    }
+  }
+
+  /* ── Panel toggle ─────────────────────── */
+  function togglePanel() {
+    const body    = document.getElementById('enhanceBody');
+    const chevron = document.getElementById('chevron');
+    body.classList.toggle('open');
+    chevron.classList.toggle('open');
+  }
+
+  function toggleSliders() {
+    const ne = document.getElementById('noiseToggle').checked;
+    const sh = document.getElementById('sharpenToggle').checked;
+    const co = document.getElementById('colorToggle').checked;
+    document.getElementById('noiseSlider').disabled    = !ne;
+    document.getElementById('sharpenSlider').disabled  = !sh;
+    document.getElementById('brightnessSlider').disabled = !co;
+    document.getElementById('contrastSlider').disabled   = !co;
+    document.getElementById('saturationSlider').disabled = !co;
+  }
+
+  function updateSummary() {
+    const parts = [];
+    if (document.getElementById('noiseToggle').checked)   parts.push('Noise ✓');
+    if (document.getElementById('sharpenToggle').checked) parts.push('Sharpen ✓');
+    if (document.getElementById('colorToggle').checked)   parts.push('Color ✓');
+    document.getElementById('enhanceSummary').textContent = parts.length ? parts.join(' · ') : 'Semua off';
+  }
+
+  function resetAll() {
+    ['noiseToggle','sharpenToggle','colorToggle'].forEach(id => document.getElementById(id).checked = false);
+    document.getElementById('noiseSlider').value     = 1;
+    document.getElementById('sharpenSlider').value   = 50;
+    document.getElementById('brightnessSlider').value = 0;
+    document.getElementById('contrastSlider').value   = 0;
+    document.getElementById('saturationSlider').value = 0;
+    document.getElementById('noiseVal').textContent     = '1';
+    document.getElementById('sharpenVal').textContent   = '50%';
+    document.getElementById('brightnessVal').textContent = '0';
+    document.getElementById('contrastVal').textContent   = '0';
+    document.getElementById('saturationVal').textContent = '0';
+    toggleSliders();
+    updateSummary();
+  }
+
+  /* ── Scale ────────────────────────────── */
+  function setScale(val, btn) {
+    scaleFactor = val;
+    document.querySelectorAll('#btn2x, #btn4x, #btn8x').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  /* ── File change ──────────────────────── */
+  function onFileChange(input) {
+    const label = document.getElementById('uploadLabel');
+    const text  = document.getElementById('uploadText');
+    const warnBox = document.getElementById('warnBox');
+    if (!input.files.length) {
+      label.classList.remove('has-file');
+      text.textContent = 'Klik untuk pilih gambar';
+      warnBox.style.display = 'none';
+      return;
+    }
+    const file = input.files[0];
+    label.classList.add('has-file');
+    text.textContent = file.name;
+    const mb = file.size / 1024 / 1024;
+
+    const tmpURL = URL.createObjectURL(file);
+    const tmpImg = new Image();
+    tmpImg.onload = () => {
+      const w = tmpImg.naturalWidth, h = tmpImg.naturalHeight;
+      URL.revokeObjectURL(tmpURL);
+      const btn8x = document.getElementById('btn8x');
+      const btn4x = document.getElementById('btn4x');
+      btn8x.disabled = (w*8*h*8 > MAX_OUTPUT_PX);
+      btn4x.disabled = (w*4*h*4 > MAX_OUTPUT_PX);
+      if (btn8x.disabled && scaleFactor===8) setScale(4, document.getElementById('btn4x'));
+      if (btn4x.disabled && (scaleFactor===4||scaleFactor===8)) setScale(2, document.getElementById('btn2x'));
+      // Also disable AI 8x/4x for very large images
+      const aiBtn8x = document.getElementById('aiBtn8x');
+      const aiBtn4x = document.getElementById('aiBtn4x');
+      if (aiBtn8x) aiBtn8x.disabled = (w*8*h*8 > MAX_OUTPUT_PX);
+      if (aiBtn4x) aiBtn4x.disabled = (w*4*h*4 > MAX_OUTPUT_PX);
+      if (aiBtn8x && aiBtn8x.disabled && aiScale==='8x') setAIScale('4x', document.getElementById('aiBtn4x'));
+      if (aiBtn4x && aiBtn4x.disabled && (aiScale==='4x'||aiScale==='8x')) setAIScale('2x', document.getElementById('aiBtn2x'));
+      if (mb > 15) {
+        document.getElementById('warnMsg').textContent = `File ${mb.toFixed(1)} MB — proses mungkin lebih lama.`;
+        warnBox.style.display = 'block';
+      } else {
+        warnBox.style.display = 'none';
+      }
+    };
+    tmpImg.src = tmpURL;
+  }
+
+  /* ── Progress ─────────────────────────── */
+  function setProgress(pct, msg) {
+    document.getElementById('progBar').style.width = pct + '%';
+    if (msg) document.getElementById('loadMsg').textContent = msg;
+  }
+
+  /* ── Cancel ───────────────────────────── */
+  function doCancel() {
+    // Cancel canvas worker
+    if (activeWorker) { activeWorker.terminate(); activeWorker = null; }
+    if (workerBlobURL) { URL.revokeObjectURL(workerBlobURL); workerBlobURL = null; }
+    // Cancel AI request
+    if (aiAbortCtrl) { aiAbortCtrl.abort(); aiAbortCtrl = null; }
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('processBtn').disabled = false;
+    document.getElementById('cancelBtn').style.display = 'none';
+    document.getElementById('result').innerHTML = `<div class="error-box">⛔ Proses dibatalkan.</div>`;
+  }
+
+  /* ── Download (mobile-safe) ───────────── */
+  function downloadResult(url, filename) {
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    // Don't revoke URL here — image preview would break
+    // URL will be revoked when next process starts
+    setTimeout(() => { document.body.removeChild(a); }, 500);
+  }
+
+  /* ── Worker Code ──────────────────────── */
+  const workerCode = `
+    // ── Helpers ────────────────────────────────────────────────
+    function clamp(v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+    // Box blur (noise reduction) — radius 1..3
+    function applyNoiseReduction(data, w, h, radius) {
+      const src = new Uint8ClampedArray(data);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let r=0,g=0,b=0,count=0;
+          for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+              const nx = Math.min(w-1, Math.max(0, x+dx));
+              const ny = Math.min(h-1, Math.max(0, y+dy));
+              const i  = (ny*w + nx)*4;
+              r += src[i]; g += src[i+1]; b += src[i+2]; count++;
+            }
+          }
+          const idx = (y*w + x)*4;
+          data[idx]   = r/count;
+          data[idx+1] = g/count;
+          data[idx+2] = b/count;
+        }
+      }
+    }
+
+    // Unsharp mask sharpen — strength 10..100
+    function applySharpen(data, w, h, strength) {
+      const src = new Uint8ClampedArray(data);
+      const k   = strength / 100;
+      // Laplacian kernel convolution
+      const kernel = [-k, -k, -k, -k, 1+8*k, -k, -k, -k, -k];
+      for (let y = 1; y < h-1; y++) {
+        for (let x = 1; x < w-1; x++) {
+          let r=0,g=0,b=0;
+          let ki=0;
+          for (let dy=-1; dy<=1; dy++) {
+            for (let dx=-1; dx<=1; dx++) {
+              const i = ((y+dy)*w + (x+dx))*4;
+              r += src[i]   * kernel[ki];
+              g += src[i+1] * kernel[ki];
+              b += src[i+2] * kernel[ki];
+              ki++;
+            }
+          }
+          const idx = (y*w + x)*4;
+          data[idx]   = clamp(r);
+          data[idx+1] = clamp(g);
+          data[idx+2] = clamp(b);
+        }
+      }
+    }
+
+    // Brightness, contrast, saturation — all -100..100
+    function applyColorCorrection(data, brightness, contrast, saturation) {
+      const bFactor = brightness;
+      const cFactor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+      const sFactor = 1 + saturation / 100;
+      for (let i = 0; i < data.length; i += 4) {
+        let r = data[i], g = data[i+1], b = data[i+2];
+        // Brightness
+        r += bFactor; g += bFactor; b += bFactor;
+        // Contrast
+        r = cFactor * (r - 128) + 128;
+        g = cFactor * (g - 128) + 128;
+        b = cFactor * (b - 128) + 128;
+        // Saturation via luminance
+        const lum = 0.299*r + 0.587*g + 0.114*b;
+        r = lum + sFactor*(r - lum);
+        g = lum + sFactor*(g - lum);
+        b = lum + sFactor*(b - lum);
+        data[i]   = clamp(r);
+        data[i+1] = clamp(g);
+        data[i+2] = clamp(b);
+      }
+    }
+
+    // ── Main ───────────────────────────────────────────────────
+    self.onmessage = function(e) {
+      const { imageBitmap, imageData, scale, width, height, useOffscreen,
+              noiseOn, noiseRadius, sharpenOn, sharpenStr,
+              colorOn, brightness, contrast, saturation } = e.data;
+      try {
+        const steps     = scale <= 1 ? 0 : Math.ceil(Math.log2(scale));
+        const stepScale = steps > 0 ? Math.pow(scale, 1/steps) : 1;
+
+        let srcW = useOffscreen ? imageBitmap.width  : width;
+        let srcH = useOffscreen ? imageBitmap.height : height;
+
+        let src, srcCtx;
+        src    = new OffscreenCanvas(srcW, srcH);
+        srcCtx = src.getContext('2d');
+
+        if (useOffscreen) {
+          srcCtx.drawImage(imageBitmap, 0, 0);
+        } else {
+          srcCtx.putImageData(new ImageData(new Uint8ClampedArray(imageData), width, height), 0, 0);
+        }
+
+        // ── Step 1: Pre-process (noise reduction on original size) ──
+        if (noiseOn) {
+          self.postMessage({ type:'progress', pct:12, msg:'Noise reduction...' });
+          const id = srcCtx.getImageData(0, 0, srcW, srcH);
+          applyNoiseReduction(id.data, srcW, srcH, noiseRadius);
+          srcCtx.putImageData(id, 0, 0);
+        }
+
+        // ── Step 2: Upscale ────────────────────────────────────────
+        self.postMessage({ type:'progress', pct:20, msg:'Upscaling...' });
+        for (let i = 0; i < steps; i++) {
+          const dstW = Math.round(srcW * stepScale);
+          const dstH = Math.round(srcH * stepScale);
+          const dst  = new OffscreenCanvas(dstW, dstH);
+          const dstCtx = dst.getContext('2d');
+          dstCtx.imageSmoothingEnabled = true;
+          dstCtx.imageSmoothingQuality = 'high';
+          dstCtx.drawImage(src, 0, 0, dstW, dstH);
+          src = dst; srcW = dstW; srcH = dstH;
+          const pct = 20 + Math.round(((i+1)/steps) * (sharpenOn||colorOn ? 45 : 65));
+          self.postMessage({ type:'progress', pct, msg:'Upscaling step '+(i+1)+'/'+steps+'...' });
+        }
+
+        // ── Step 3: Post-process on upscaled image ─────────────────
+        let needPixel = sharpenOn || colorOn;
+        if (needPixel) {
+          const id2 = src.getContext('2d').getImageData(0, 0, srcW, srcH);
+
+          if (sharpenOn) {
+            self.postMessage({ type:'progress', pct:72, msg:'Sharpening...' });
+            applySharpen(id2.data, srcW, srcH, sharpenStr);
+          }
+
+          if (colorOn) {
+            self.postMessage({ type:'progress', pct:85, msg:'Color correction...' });
+            applyColorCorrection(id2.data, brightness, contrast, saturation);
+          }
+
+          const finalCanvas = new OffscreenCanvas(srcW, srcH);
+          finalCanvas.getContext('2d').putImageData(id2, 0, 0);
+          src = finalCanvas;
+        }
+
+        self.postMessage({ type:'progress', pct:95, msg:'Finishing...' });
+
+        src.convertToBlob({ type:'image/png' }).then(blob => {
+          self.postMessage({ type:'done', blob, width:srcW, height:srcH });
+        }).catch(err => self.postMessage({ type:'error', msg:err.message }));
+
+      } catch(err) {
+        self.postMessage({ type:'error', msg:err.message });
+      }
+    };
+  `;
+
+  /* ── Main process ─────────────────────── */
+  async function doUpscale() {
+    const fileInput = document.getElementById('fileInput');
+    const resultDiv = document.getElementById('result');
+    const loading   = document.getElementById('loading');
+    const btn       = document.getElementById('processBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+
+    if (!fileInput.files.length) return alert("Pilih fotonya dulu dong! 😅");
+    if (lastResultURL) { URL.revokeObjectURL(lastResultURL); lastResultURL = null; }
+
+    btn.disabled = true;
+    cancelBtn.style.display = 'flex';
+    loading.style.display   = 'flex';
+    resultDiv.innerHTML = '';
+    setProgress(5, 'Membaca file...');
+
+    try {
+      const file = fileInput.files[0];
+      let origW = 0, origH = 0;
+
+      await new Promise(res => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { origW=img.naturalWidth; origH=img.naturalHeight; URL.revokeObjectURL(url); res(); };
+        img.src = url;
+      });
+
+      setProgress(10, 'Menyiapkan data...');
+
+      // Collect enhancement settings
+      const noiseOn    = document.getElementById('noiseToggle').checked;
+      const noiseRadius = parseInt(document.getElementById('noiseSlider').value);
+      const sharpenOn  = document.getElementById('sharpenToggle').checked;
+      const sharpenStr = parseInt(document.getElementById('sharpenSlider').value);
+      const colorOn    = document.getElementById('colorToggle').checked;
+      const brightness = parseInt(document.getElementById('brightnessSlider').value);
+      const contrast   = parseInt(document.getElementById('contrastSlider').value);
+      const saturation = parseInt(document.getElementById('saturationSlider').value);
+
+      let transferList  = [];
+      let workerPayload = {
+        scale: scaleFactor, useOffscreen: hasOffscreen,
+        noiseOn, noiseRadius, sharpenOn, sharpenStr,
+        colorOn, brightness, contrast, saturation
+      };
+
+      if (hasOffscreen) {
+        const bitmap = await createImageBitmap(file);
+        workerPayload.imageBitmap = bitmap;
+        transferList = [bitmap];
+      } else {
+        const tmpCanvas = document.createElement('canvas');
+        tmpCanvas.width = origW; tmpCanvas.height = origH;
+        const tmpCtx = tmpCanvas.getContext('2d');
+        await new Promise(res => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => { tmpCtx.drawImage(img, 0, 0); URL.revokeObjectURL(url); res(); };
+          img.src = url;
+        });
+        const idata = tmpCtx.getImageData(0, 0, origW, origH);
+        workerPayload.imageData = idata.data.buffer;
+        workerPayload.width  = origW;
+        workerPayload.height = origH;
+        transferList = [idata.data.buffer];
+      }
+
+      setProgress(15, 'Mengirim ke worker...');
+
+      const wBlob   = new Blob([workerCode], { type: 'application/javascript' });
+      workerBlobURL = URL.createObjectURL(wBlob);
+      const worker  = new Worker(workerBlobURL);
+      activeWorker  = worker;
+
+      worker.postMessage(workerPayload, transferList);
+
+      const capturedScale = scaleFactor;
+
+      worker.onmessage = function(e) {
+        const { type, pct, msg, blob: rBlob, width, height } = e.data;
+        if (type === 'progress') setProgress(pct, msg);
+
+        if (type === 'error') {
+          loading.style.display = 'none'; btn.disabled = false; cancelBtn.style.display = 'none';
+          resultDiv.innerHTML = `<div class="error-box">❌ Error: ${e.data.msg}</div>`;
+          worker.terminate(); activeWorker = null; URL.revokeObjectURL(workerBlobURL);
+        }
+
+        if (type === 'done') {
+          setProgress(100, 'Selesai! ✅');
+          loading.style.display = 'none'; btn.disabled = false; cancelBtn.style.display = 'none';
+          worker.terminate(); activeWorker = null; URL.revokeObjectURL(workerBlobURL);
+
+          const resultURL = URL.createObjectURL(rBlob);
+          lastResultURL   = resultURL;
+          const filename  = 'fizzhh_hd_' + capturedScale + 'x.png';
+
+          // Build badge list
+          const badges = [];
+          if (noiseOn)   badges.push('Noise ✓');
+          if (sharpenOn) badges.push('Sharpen ✓');
+          if (colorOn)   badges.push('Color ✓');
+          const badgeHtml = badges.length
+            ? `<p style="font-size:11px;color:var(--neon);font-family:'Space Mono',monospace;margin-bottom:8px;">${badges.join(' · ')}</p>`
+            : '';
+
+          resultDiv.innerHTML = `
+            <div class="result-box">
+              <div class="result-tag">Berhasil ${capturedScale}x Upscale</div>
+              ${badgeHtml}
+              <img src="${resultURL}" alt="Hasil HD" />
+              <p class="info-tag">${origW}×${origH} px → ${width}×${height} px</p>
+              <button class="btn btn-secondary" onclick="downloadResult('${resultURL}','${filename}')">
+                ⬇️ Download HD
+              </button>
+            </div>`;
+        }
+      };
+
+      worker.onerror = function(err) {
+        loading.style.display = 'none'; btn.disabled = false; cancelBtn.style.display = 'none';
+        resultDiv.innerHTML = `<div class="error-box">❌ Worker error: ${err.message}</div>`;
+        worker.terminate(); activeWorker = null;
+      };
+
+    } catch (err) {
+      loading.style.display = 'none'; btn.disabled = false;
+      document.getElementById('cancelBtn').style.display = 'none';
+      resultDiv.innerHTML = `<div class="error-box">❌ Error: ${err.message}</div>`;
+      console.error(err);
+    }
+  }
+
+  /* ── Server Monitor ───────────────────── */
+  async function checkServerStatus() {
+    const monitor  = document.getElementById('serverMonitor');
+    const dot      = document.getElementById('monitorDot');
+    const title    = document.getElementById('monitorTitle');
+    const sub      = document.getElementById('monitorSub');
+
+    // Set checking state
+    dot.className   = 'monitor-dot checking';
+    title.className = 'monitor-title checking';
+    title.textContent = 'Mengecek server...';
+    sub.textContent   = 'anthienlong/Face-Real-ESRGAN · HuggingFace';
+
+    try {
+      const start = Date.now();
+      const res = await fetch('https://huggingface.co/api/spaces/anthienlong/Face-Real-ESRGAN', {
+        cache: 'no-cache'
+      });
+
+      const ping = Date.now() - start;
+
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+
+      const runtime = data.runtime || {};
+      const stage   = (runtime.stage || '').toUpperCase();
+
+      if (stage === 'RUNNING') {
+        dot.className   = 'monitor-dot online';
+        title.className = 'monitor-title online';
+        title.textContent = '● SERVER ONLINE';
+        sub.textContent   = `Ping: ${ping}ms · Siap digunakan · Updated ${new Date().toLocaleTimeString('id')}`;
+      } else if (stage === 'SLEEPING' || stage === 'STOPPED') {
+        dot.className   = 'monitor-dot offline';
+        title.className = 'monitor-title offline';
+        title.textContent = '● SERVER SLEEPING';
+        sub.textContent   = 'Server lagi tidur — klik proses, otomatis bangun ~30 detik';
+      } else if (stage === 'BUILDING' || stage === 'STARTING') {
+        dot.className   = 'monitor-dot checking';
+        title.className = 'monitor-title checking';
+        title.textContent = '⏳ SERVER STARTING';
+        sub.textContent   = 'Server lagi nyala, tunggu ~1 menit';
+      } else {
+        dot.className   = 'monitor-dot online';
+        title.className = 'monitor-title online';
+        title.textContent = '● SERVER AKTIF';
+        sub.textContent   = `Stage: ${stage || 'Unknown'} · Ping: ${ping}ms`;
+      }
+
+    } catch (err) {
+      dot.className   = 'monitor-dot offline';
+      title.className = 'monitor-title offline';
+      title.textContent = '● TIDAK BISA DICEK';
+      sub.textContent   = 'Cek koneksi internet lo';
+    }
+  }
+
+  // Auto check setiap 30 detik kalau mode AI aktif
+  setInterval(() => {
+    if (engineMode === 'ai') checkServerStatus();
+  }, 30000);
+
+</script>
+</body>
+</html>
